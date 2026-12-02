@@ -80,8 +80,8 @@ export const UNIT_TEST_NODE_FLAGS = Object.freeze([
   '--import=./src/testSupport/loadCatalogs.mjs',
 ]);
 
-function runTests(args) {
-  const result = spawnSync(process.execPath, [...UNIT_TEST_NODE_FLAGS, ...args], {
+function runTests(args, nodeFlags = []) {
+  const result = spawnSync(process.execPath, [...nodeFlags, ...UNIT_TEST_NODE_FLAGS, ...args], {
     cwd: process.cwd(),
     stdio: 'inherit',
     env: process.env,
@@ -92,7 +92,14 @@ function runTests(args) {
 
 export function runUnitTests() {
   const plan = buildUnitTestPlan(discoverUnitTestFiles());
-  const parallelStatus = runTests(['--test', ...plan.parallel]);
+  // contextPanel.test.mjs keeps several megabytes per fixture. On Node's
+  // default heap (about 2GB) the live set fills the heap after the assertions
+  // pass and the process aborts. 4GB is enough for that file; the allocation
+  // probes keep the default heap so their GC-bracketed budgets stay calibrated.
+  const parallelStatus = runTests(
+    ['--test', ...plan.parallel],
+    ['--max-old-space-size=4096'],
+  );
   if (parallelStatus !== 0) return parallelStatus;
 
   // The GC-bracketed budgets are calibrated on every supported Node major.
